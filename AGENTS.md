@@ -57,3 +57,15 @@
 - Use `(params: Route.Params)` and `(loaderData: Route.LoaderData)` for routes
 - Directly return data from loaders, don't use `json()`
 - Use `superLoaderJson` when sending complex data through loaders such as dates or prisma decimals
+
+## Cursor Cloud specific instructions
+
+The update script already runs `npm install` + `npm run prisma:generate -w @documenso/prisma` on startup. Startup requirements beyond that:
+
+- **Docker daemon**: must be running before starting services. It is configured with the `fuse-overlayfs` storage driver (see `/etc/docker/daemon.json`) and iptables-legacy. If `docker ps` fails, start it with `sudo dockerd` (e.g. in a tmux session). Local dev dependencies then come up via `npm run dx:up` (Postgres on `54320`, Inbucket mail on `2500`/UI `9000`, Redis `63790`, MinIO `9001/9002`). Postgres, mail and DB are required; Redis/MinIO/Gotenberg are optional with the default config.
+- **`.env`**: copied from `.env.example` (already present in the environment). Defaults use `database` upload transport (no S3 needed), `local` jobs and `local` signing, so no extra secrets are required for the core signing flow.
+- **Database**: after services are up, run `npm run prisma:migrate-dev` then `npm run prisma:seed` (only needed on a fresh DB). Seeded logins: `example@documenso.com` / `password` and `admin@documenso.com` / `password`.
+- **Run the app**: `npm run dev` serves the Remix app + all APIs on `http://localhost:3000`. It is a Vite dev server that compiles routes on demand, so the first hit to each page/route is slow (tens of seconds); subsequent hits are fast.
+- **Dependencies**: use `npm install`, NOT `npm ci`. The committed `package-lock.json` is out of sync with `apps/docs` (typescript `^5.9.3`), so `npm ci` fails. Prisma client is generated explicitly (the prisma package's `post-install` hyphenated script is not an npm lifecycle hook and does not auto-run).
+- **E2E tests**: `npm run test:dev -w @documenso/app-tests` runs Playwright against the already-running dev server (`npm run dev` must be up; chromium is installed). Set `DANGEROUS_BYPASS_RATE_LIMITS=true` to avoid auth rate limits. Because the dev server compiles on demand, large spec files are slow — target a single test with `-g "<title>"` / a single file plus `--workers=1` when iterating.
+- **Sent emails** are captured by Inbucket; view them at `http://localhost:9000` or its API (`/api/v1/mailbox/<name>`).
